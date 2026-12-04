@@ -347,7 +347,67 @@ def _extra_instructions() -> list[Instruction]:
         path="cheriot:ct.csw",
         defined_by_extensions=(EXTENSION_NAME,),
     )
-    return [load, store]
+    read_special = Instruction(
+        name="ct.cspecialr",
+        long_name="",
+        description=(
+            "Read a special capability register. This is the two-operand read "
+            "form of ct.cspecialrw, with cs1 fixed to cnull."
+        ),
+        defined_by=EXTENSION_NAME,
+        assembly="cd, scr",
+        encodings=(
+            (
+                None,
+                Encoding(
+                    match="0000001-----00000000-----1011011",
+                    variables=(
+                        EncodingVariable("scr", ((24, 20),)),
+                        EncodingVariable("cd", ((11, 7),)),
+                    ),
+                ),
+            ),
+        ),
+        access=(("s", "always"), ("u", "always")),
+        operation=None,
+        data_independent_timing=False,
+        hints=(),
+        pseudoinstructions=(),
+        extension=EXTENSION_NAME,
+        path="cheriot:ct.cspecialr",
+        defined_by_extensions=(EXTENSION_NAME,),
+    )
+    write_special = Instruction(
+        name="ct.cspecialw",
+        long_name="",
+        description=(
+            "Write a special capability register. This is the two-operand write "
+            "form of ct.cspecialrw, with cd fixed to cnull."
+        ),
+        defined_by=EXTENSION_NAME,
+        assembly="scr, cs1",
+        encodings=(
+            (
+                None,
+                Encoding(
+                    match="0000001----------000000001011011",
+                    variables=(
+                        EncodingVariable("scr", ((24, 20),)),
+                        EncodingVariable("cs1", ((19, 15),)),
+                    ),
+                ),
+            ),
+        ),
+        access=(("s", "always"), ("u", "always")),
+        operation=None,
+        data_independent_timing=False,
+        hints=(),
+        pseudoinstructions=(),
+        extension=EXTENSION_NAME,
+        path="cheriot:ct.cspecialw",
+        defined_by_extensions=(EXTENSION_NAME,),
+    )
+    return [load, store, read_special, write_special]
 
 
 def _alias_mnemonics(repo_root: Path) -> dict[str, str]:
@@ -409,6 +469,12 @@ def load_cheriot(  # pylint: disable=too-many-locals
         description = docs.get(ctor) or _FALLBACK_DESCRIPTIONS.get(original_mnemonic, "")
         if not description:
             raise CheriotError(f"no description for CHERIoT instruction: {mnemonic}")
+        if mnemonic == "ct.cspecialrw":
+            description = (
+                description
+                + "\n\nAliases: ct.cspecialr cd, scr (read; cs1 = cnull) and "
+                "ct.cspecialw scr, cs1 (write; cd = cnull)."
+            )
         instructions.append(
             Instruction(
                 name=mnemonic,

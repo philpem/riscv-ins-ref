@@ -24,6 +24,7 @@ MNEMONICS = {
     "CIncAddrImmediate": ("cincaddrimm", "cd, cs1, imm"),
     "LoadCapImm": ("lc", "cd, offset(cs1)"),
     "StoreCapImm": ("sc", "cs2, offset(cs1)"),
+    "CSpecialRW": ("cspecialrw", "cd, scr, cs1"),
 }
 
 SAIL = """\
@@ -44,6 +45,10 @@ mapping clause encdec = LoadCapImm(cd, cs1, offset) <-> offset : bits(12) @ cs1 
 
 function clause execute StoreCapImm(cs2, rs1, off7, off5) = { }
 mapping clause encdec = StoreCapImm(cs2, rs1, off7, off5) <-> off7 : bits(7) @ cs2 @ rs1 @ 0b011 @ off5 : bits(5) @ 0b0100011 if (haveXcheri())
+
+/*! Test description for CSpecialRW. */
+function clause execute CSpecialRW(cd, scr, cs1) = { }
+mapping clause encdec = CSpecialRW(cd, scr, cs1) <-> 0b0000001 @ scr @ cs1 @ 0b000 @ cd @ 0b1011011 if (haveXcheri())
 """
 
 
@@ -66,7 +71,7 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(extension.name, EXTENSION_NAME)
             self.assertIn("Ibex", extension.description)
             self.assertIn("Kudu", extension.description)
-            self.assertEqual(len(instructions), 7)
+            self.assertEqual(len(instructions), 10)
 
             by_name = {item.name: item for item in instructions}
             self.assertEqual(
@@ -88,6 +93,18 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(
                 by_name["ct.csw"].encodings[0][1].match,
                 "-----------------010-----0100011",
+            )
+            self.assertEqual(
+                by_name["ct.cspecialrw"].encodings[0][1].match,
+                "0000001----------000-----1011011",
+            )
+            self.assertEqual(
+                by_name["ct.cspecialr"].encodings[0][1].match,
+                "0000001-----00000000-----1011011",
+            )
+            self.assertEqual(
+                by_name["ct.cspecialw"].encodings[0][1].match,
+                "0000001----------000000001011011",
             )
             csw_offset = next(
                 variable
@@ -144,10 +161,12 @@ class ApplyTests(unittest.TestCase):
         spec = Spec(instructions=[], csrs=[], extensions=[existing])
         with tempfile.TemporaryDirectory() as directory, patch_mnemonics():
             apply_cheriot(spec, make_repo(Path(directory)))
-        self.assertEqual(len(spec.instructions), 7)
+        self.assertEqual(len(spec.instructions), 10)
         names = {item.name for item in spec.instructions}
         self.assertIn("ct.clw", names)
         self.assertIn("ct.csw", names)
+        self.assertIn("ct.cspecialr", names)
+        self.assertIn("ct.cspecialw", names)
         self.assertEqual([item.name for item in spec.extensions], [EXTENSION_NAME])
         self.assertEqual(spec.extensions[0].long_name, "CHERIoT capability instructions")
 
@@ -207,10 +226,15 @@ versions:
                     cheriot_repo=make_repo(base / "cheriot"),
                 ).build()
 
-            self.assertEqual(stats.instructions, 8)
+            self.assertEqual(stats.instructions, 11)
             self.assertEqual(stats.extensions, 2)
             self.assertTrue((output / "latest_riscv/insn/ct.cgetperm.html").is_file())
+            self.assertTrue((output / "latest_riscv/insn/ct.cspecialr.html").is_file())
+            self.assertTrue((output / "latest_riscv/insn/ct.cspecialw.html").is_file())
             self.assertTrue((output / "latest_riscv/ext/Xcheriot.html").is_file())
+            page = (output / "latest_riscv/insn/ct.cspecialrw.html").read_text(encoding="utf-8")
+            self.assertIn("Aliases: ct.cspecialr", page)
+            self.assertIn("ct.cspecialw", page)
             page = (output / "latest_riscv/ext/Xcheriot.html").read_text(encoding="utf-8")
             self.assertIn("Ibex", page)
             self.assertIn("Kudu", page)
