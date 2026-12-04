@@ -92,13 +92,50 @@ def _summary(long_name: str, description: str) -> str:
 
 
 def paragraphs(value: str) -> str:
-    """Turn a plain-text block into escaped ``<p>`` elements."""
+    """Turn a plain-text block into escaped paragraphs, headings and lists."""
 
     value = clean_description(value)
-    blocks = [block.strip() for block in re.split(r"\n\s*\n", value.strip()) if block.strip()]
-    return "\n".join(
-        "<p>" + _text(re.sub(r"\s*\n\s*", " ", block)) + "</p>" for block in blocks
-    )
+    blocks: list[str] = []
+    paragraph: list[str] = []
+    items: list[str] = []
+
+    def flush_paragraph() -> None:
+        if paragraph:
+            blocks.append("<p>" + _text(" ".join(paragraph)) + "</p>")
+            paragraph.clear()
+
+    def flush_list() -> None:
+        if items:
+            blocks.append(
+                "<ul>" + "".join(f"<li>{_text(item)}</li>" for item in items) + "</ul>"
+            )
+            items.clear()
+
+    for raw in value.splitlines():
+        line = raw.strip()
+        if not line:
+            flush_paragraph()
+            flush_list()
+            continue
+        heading = re.match(r"^#+\s+(.*)$", line)
+        if heading:
+            flush_paragraph()
+            flush_list()
+            blocks.append("<h3>" + _text(heading.group(1)) + "</h3>")
+            continue
+        bullet = re.match(r"^-\s+(.*)$", line)
+        if bullet:
+            flush_paragraph()
+            items.append(bullet.group(1))
+            continue
+        if items:
+            items[-1] = items[-1] + " " + line
+        else:
+            paragraph.append(line)
+
+    flush_paragraph()
+    flush_list()
+    return "\n".join(blocks)
 
 
 def _pre(value: str, css_class: str = "pseudocode", *, pagefind: bool = False) -> str:

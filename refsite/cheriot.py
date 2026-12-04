@@ -134,6 +134,7 @@ def _clean_doc(text: str) -> str:
     lines = []
     for line in text.splitlines():
         line = re.sub(r"^\s*\*+\s?", "", line).rstrip()
+        line = re.sub(r"[ \t]+", " ", line)
         lines.append(line)
     text = "\n".join(lines)
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
@@ -145,8 +146,9 @@ def _clean_doc(text: str) -> str:
     text = text.replace("{", "").replace("}", "")
     text = re.sub(r"\[([A-Za-z0-9_.]+)\]", r"\1", text)
     text = re.sub(r"\$([^$]*)\$", lambda match: _latex(match.group(1)), text)
-    text = re.sub(r"^\s*#+\s*", "", text, flags=re.MULTILINE)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"^\s*(#+)\s*", r"\1 ", text, flags=re.MULTILINE)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 def _latex(value: str) -> str:

@@ -12,6 +12,7 @@ from refsite.riscv_render import (
     extension_listing,
     extension_members,
     instruction_listing,
+    paragraphs,
     render_csr,
     render_extension,
     render_instruction,
@@ -106,6 +107,18 @@ EXTENSION = Extension(
 
 
 class InstructionRenderTests(unittest.TestCase):
+    def test_paragraphs_render_headings_and_lists(self) -> None:
+        html = paragraphs(
+            "Intro text.\n\n## Exceptions\n\nAn exception is raised if:\n\n"
+            "- one\n- two\n\n## Notes\n\n- note"
+        )
+        self.assertIn("<p>Intro text.</p>", html)
+        self.assertIn("<h3>Exceptions</h3>", html)
+        self.assertIn("<li>one</li>", html)
+        self.assertIn("<li>two</li>", html)
+        self.assertIn("<h3>Notes</h3>", html)
+        self.assertIn("<li>note</li>", html)
+
     def test_assembly_includes_mnemonic(self) -> None:
         _, _, html = render_instruction(ADD, known_extensions={"I"}, known_instructions={"add"})
         self.assertIn(">add xd, xs1, xs2</pre>", html)
