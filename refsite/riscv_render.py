@@ -309,8 +309,8 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
             f'<p class="insn_subtitle" data-pagefind-body="1">'
             f"{_text(instruction.long_name)}</p>"
         )
-    if instruction.description:
-        parts.append(f'<div data-pagefind-body="1">{_description_html(instruction.description)}</div>')
+    parts.append("<h2>Description</h2>")
+    parts.append(f'<div data-pagefind-body="1">{_description_html(instruction.description)}</div>')
     if instruction.data_independent_timing:
         parts.append(
             '<p class="timing-note">This instruction has data-independent execution timing.</p>'
@@ -320,22 +320,13 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
     syntax = f"{instruction.name} {instruction.assembly}".strip()
     parts.append(_pre(syntax, pagefind=True))
 
-    if instruction.encodings:
-        parts.append("<h2>Encoding</h2>")
-        for variant, encoding in instruction.encodings:
-            if variant:
-                parts.append(f"<h3>{_text(variant)}</h3>")
-            table = encoding_table(encoding)
-            if table:
-                parts.append(table)
-
     variables = [
         variable
         for _, encoding in instruction.encodings
         for variable in encoding.variables
     ]
     if variables:
-        parts.append("<h2>Decode variables</h2>")
+        parts.append("<h2>Decode Variables</h2>")
         for variant, encoding in instruction.encodings:
             if variant:
                 parts.append(f"<h3>{_text(variant)}</h3>")
@@ -351,8 +342,17 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
             '<p class="note">No execution pseudocode is available for this instruction.</p>'
         )
 
+    if instruction.encodings:
+        parts.append("<h2>Encoding</h2>")
+        for variant, encoding in instruction.encodings:
+            if variant:
+                parts.append(f"<h3>{_text(variant)}</h3>")
+            table = encoding_table(encoding)
+            if table:
+                parts.append(table)
+
     if instruction.defined_by:
-        parts.append("<h2>Defined by</h2>")
+        parts.append("<h2>Defining extension</h2>")
         parts.append(f"<p>{_text(instruction.defined_by)}</p>")
         if instruction.extension and instruction.extension in known_extensions:
             parts.append(
