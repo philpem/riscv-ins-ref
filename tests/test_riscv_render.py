@@ -255,6 +255,23 @@ class ExtensionRenderTests(unittest.TestCase):
         _, _, html = render_extension(dataclasses.replace(EXTENSION, name="Zba"))
         self.assertIn('data-pagefind-sort="title:zba"', html)
 
+    def test_placeholder_description_is_stripped(self) -> None:
+        _, _, html = render_extension(
+            dataclasses.replace(
+                EXTENSION,
+                description="Base integer instructions -- TODO",
+            )
+        )
+        self.assertIn("Base integer instructions", html)
+        self.assertNotIn("TODO", html)
+
+    def test_missing_description_has_explicit_note(self) -> None:
+        _, _, html = render_extension(
+            dataclasses.replace(EXTENSION, description="TODO")
+        )
+        self.assertIn("No description is available in the source data.", html)
+        self.assertNotIn("TODO", html)
+
     def test_empty_extension_explains_itself(self) -> None:
         _, _, html = render_extension(EXTENSION)
         self.assertIn("No instructions or CSRs are directly attributed", html)

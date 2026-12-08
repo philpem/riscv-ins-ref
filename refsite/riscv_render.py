@@ -87,14 +87,33 @@ def clean_description(value: str) -> str:
     return "\n".join(lines)
 
 
+_PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b", re.IGNORECASE)
+
+
+def strip_placeholders(value: str) -> str:
+    """Remove unfinished placeholder text from source descriptions."""
+
+    lines = []
+    for line in value.splitlines():
+        if _PLACEHOLDER_RE.search(line):
+            line = _PLACEHOLDER_RE.sub("", line)
+            line = re.sub(r"\s*(?:--|—|–)\s*$", "", line).strip()
+            if not line:
+                continue
+        lines.append(line)
+    text = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
 def _summary(long_name: str, description: str) -> str:
-    return long_name or clean_description(description).split("\n", 1)[0]
+    text = strip_placeholders(clean_description(description)).split("\n", 1)[0]
+    return long_name or text or "—"
 
 
 def paragraphs(value: str) -> str:
     """Turn a plain-text block into escaped paragraphs, headings and lists."""
 
-    value = clean_description(value)
+    value = strip_placeholders(clean_description(value))
     blocks: list[str] = []
     paragraph: list[str] = []
     items: list[str] = []
@@ -141,6 +160,15 @@ def paragraphs(value: str) -> str:
 def _pre(value: str, css_class: str = "pseudocode", *, pagefind: bool = False) -> str:
     attribute = ' data-pagefind-body="1"' if pagefind else ""
     return f'<pre class="{css_class}"{attribute}>{_text(value)}</pre>'
+
+
+def _description_html(value: str) -> str:
+    """Render a description, or an explicit note when the source has none."""
+
+    html = paragraphs(value)
+    if html:
+        return html
+    return "<p>" + _text("No description is available in the source data.") + "</p>"
 
 
 def _format_location(value: str | None) -> str:
@@ -282,7 +310,7 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
             f"{_text(instruction.long_name)}</p>"
         )
     if instruction.description:
-        parts.append(f'<div data-pagefind-body="1">{paragraphs(instruction.description)}</div>')
+        parts.append(f'<div data-pagefind-body="1">{_description_html(instruction.description)}</div>')
     if instruction.data_independent_timing:
         parts.append(
             '<p class="timing-note">This instruction has data-independent execution timing.</p>'
@@ -474,7 +502,7 @@ def render_csr(csr: Csr) -> tuple[str, str, str]:  # pylint: disable=too-many-br
         )
 
     if csr.description:
-        parts.append('<div data-pagefind-body="1">' + paragraphs(csr.description) + "</div>")
+        parts.append('<div data-pagefind-body="1">' + _description_html(csr.description) + "</div>")
 
     if csr.fields:
         parts.append("<h2>Fields</h2>")
@@ -556,7 +584,7 @@ def render_extension(
 
     if extension.description:
         parts.append("<h2>Description</h2>")
-        parts.append('<div data-pagefind-body="1">' + paragraphs(extension.description) + "</div>")
+        parts.append('<div data-pagefind-body="1">' + _description_html(extension.description) + "</div>")
 
     instruction_list = sorted(instructions, key=lambda item: item.name)
     if instruction_list:
