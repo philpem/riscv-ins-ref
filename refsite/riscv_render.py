@@ -314,6 +314,19 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
         )
     parts.append("<h2>Description</h2>")
     parts.append(f'<div data-pagefind-body="1">{_description_html(instruction.description)}</div>')
+    if instruction.name == "ct.cspecialrw":
+        parts.append("<h2>Aliases</h2>")
+        parts.append(
+            '<table class="pseudo-table"><thead><tr><th>Form</th><th>Alias</th></tr></thead><tbody>'
+            '<tr><td>Read</td><td><a href="ct.cspecialr.html"><code>ct.cspecialr cd, scr</code></a></td></tr>'
+            '<tr><td>Write</td><td><a href="ct.cspecialw.html"><code>ct.cspecialw scr, cs1</code></a></td></tr>'
+            "</tbody></table>"
+        )
+    elif instruction.name in {"ct.cspecialr", "ct.cspecialw"}:
+        parts.append(
+            '<p class="alias-note">Alias of '
+            '<a href="ct.cspecialrw.html"><code>ct.cspecialrw</code></a>.</p>'
+        )
     if instruction.data_independent_timing:
         parts.append(
             '<p class="timing-note">This instruction has data-independent execution timing.</p>'
@@ -588,6 +601,11 @@ def render_extension(
     if extension.description:
         parts.append("<h2>Description</h2>")
         parts.append('<div data-pagefind-body="1">' + _description_html(extension.description) + "</div>")
+    if extension.name == "Xcheriot":
+        parts.append(
+            '<p class="scope-note">This site documents the CHERIoT capability '
+            "extension. It does not cover the full CHERI-RISC-V ISA.</p>"
+        )
 
     instruction_list = sorted(instructions, key=lambda item: item.name)
     if instruction_list:
