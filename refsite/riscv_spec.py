@@ -292,7 +292,7 @@ def describe_defined_by(  # pylint: disable=too-many-return-statements,too-many-
     if isinstance(node, str):
         return node
     if isinstance(node, list):
-        return " and ".join(filter(None, (describe_defined_by(item) for item in node)))
+        node = {"allOf": node}
     if not isinstance(node, dict):
         return str(node)
     if "not" in node:
@@ -357,14 +357,16 @@ def _describe_param(node: Any) -> str:
     return name
 
 
-def _parenthesise(text: str, operator: str) -> str:
-    return f"({text})" if operator in text else text
+def _parenthesise(text: str, *operators: str) -> str:
+    if text.startswith(("one of ", "if ")) or any(operator in text for operator in operators):
+        return f"({text})"
+    return text
 
 
 def _parenthesise_any(text: str) -> str:
-    if text.startswith("not ") or " and " in text or " or " in text:
+    if text.startswith("not "):
         return f"({text})"
-    return text
+    return _parenthesise(text, " and ", " or ")
 
 
 def _extension_sets(
@@ -390,6 +392,10 @@ def _extension_sets(
             _extension_sets(
                 item, negated=negated, positive=positive, negative=negative
             )
+        return positive, negative
+    if isinstance(node, str) and re.fullmatch(r"[A-Z][A-Za-z0-9]*", node):
+        if node not in {"RV32", "RV64", "RV128"}:
+            (negative if negated else positive).add(node)
         return positive, negative
     if not isinstance(node, dict):
         return positive, negative

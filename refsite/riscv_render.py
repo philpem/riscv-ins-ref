@@ -114,11 +114,19 @@ def strip_placeholders(value: str) -> str:
 
 
 def _summary(long_name: str, description: str) -> str:
-    text = strip_placeholders(clean_description(description)).split("\n", 1)[0]
-    text = long_name or text or "—"
-    if len(text) > 160:
-        text = text[:157].rsplit(" ", 1)[0] + "…"
-    return text
+    paragraph = strip_placeholders(clean_description(description)).split("\n\n", 1)[0]
+    return " ".join((long_name or paragraph).split()) or "—"
+
+
+def _listing_summary(long_name: str, description: str) -> str:
+    summary = _summary(long_name, description)
+    limit = 160
+    if len(summary) <= limit:
+        return summary
+    prefix = summary[:limit - 1]
+    if summary[limit - 1] != " " and " " in prefix:
+        prefix = prefix.rsplit(" ", 1)[0]
+    return prefix.rstrip() + "…"
 
 
 def paragraphs(value: str) -> str:
@@ -672,30 +680,10 @@ def _vendor_prefix(name: str) -> str:
     return ""
 
 
-def _extension_tokens(item: object) -> str:
-    extensions = getattr(item, "defined_by_extensions", ())
-    if extensions:
-        return " ".join(sorted(set(extensions)))
-    defined_by = getattr(item, "defined_by", "")
-    tokens = {
-        token
-        for token in re.findall(r"[A-Za-z][A-Za-z0-9]*", defined_by)
-        if token not in {"and", "or", "RV32", "RV64", "RV128"}
-    }
-    return " ".join(sorted(tokens))
+def _extension_tokens(item: Instruction | Csr) -> str:
+    """Return positive extension names for the filter, independent of the display text."""
 
-
-def _extension_cell(item: object) -> str:
-    """Render the defining extensions for a listing row."""
-
-    tokens = _extension_tokens(item).split()
-    if not tokens:
-        return "—"
-    primary = getattr(item, "extension", None) or tokens[0]
-    if len(tokens) == 1:
-        return _text(primary)
-    label = f"{primary} (+{len(tokens) - 1})"
-    return f'<span title="{_attr(" ".join(tokens))}">{_text(label)}</span>'
+    return " ".join(item.defined_by_extensions)
 
 
 def _listing_filter(kind: str, label: str) -> str:
@@ -716,15 +704,15 @@ def instruction_listing(spec: Spec) -> str:
         f' data-extensions="{_attr(_extension_tokens(item))}"'
         f' data-prefix="{_attr(_vendor_prefix(item.name))}">'
         f'<td><a href="insn/{_attr(item.name)}.html"><code>{_text(item.name)}</code></a></td>'
-        f"<td>{_text(_summary(item.long_name, item.description))}</td>"
-        f"<td>{_extension_cell(item)}</td>"
+        f"<td>{_text(_listing_summary(item.long_name, item.description))}</td>"
+        f"<td>{_text(item.defined_by or '—')}</td>"
         "</tr>"
         for item in spec.instructions
     )
     return (
         _listing_filter("instruction", "instructions")
         + '<table class="listing-table"><thead><tr>'
-        "<th>Instruction</th><th>Summary</th><th>Extension</th>"
+        "<th>Instruction</th><th>Summary</th><th>Applicability</th>"
         "</tr></thead><tbody>"
         f"{rows}</tbody></table>"
     )
@@ -738,8 +726,8 @@ def csr_listing(spec: Spec) -> str:
         f' data-extensions="{_attr(_extension_tokens(item))}"'
         f' data-prefix="{_attr(_vendor_prefix(item.name))}">'
         f'<td><a href="csr/{_attr(item.name)}.html"><code>{_text(item.name)}</code></a></td>'
-        f"<td>{_text(_summary(item.long_name, item.description))}</td>"
-        f"<td>{_extension_cell(item)}</td>"
+        f"<td>{_text(_listing_summary(item.long_name, item.description))}</td>"
+        f"<td>{_text(item.defined_by or '—')}</td>"
         f"<td>{f'0x{item.address:03X}' if item.address is not None else ''}</td>"
         f"<td>{_text(item.priv_mode)}</td>"
         "</tr>"
@@ -748,7 +736,7 @@ def csr_listing(spec: Spec) -> str:
     return (
         _listing_filter("csr", "CSRs")
         + '<table class="listing-table"><thead><tr>'
-        "<th>CSR</th><th>Summary</th><th>Extension</th><th>Address</th><th>Privilege</th>"
+        "<th>CSR</th><th>Summary</th><th>Applicability</th><th>Address</th><th>Privilege</th>"
         "</tr></thead><tbody>"
         f"{rows}</tbody></table>"
     )
@@ -765,7 +753,7 @@ def extension_listing(spec: Spec) -> str:
             f' data-extensions="{_attr(item.name)}"'
             f' data-prefix="{_attr(_vendor_prefix(item.name))}">'
             f'<td><a href="ext/{_attr(item.name)}.html"><code>{_text(item.name)}</code></a></td>'
-            f"<td>{_text(_summary(item.long_name, item.description))}</td>"
+            f"<td>{_text(_listing_summary(item.long_name, item.description))}</td>"
             f"<td>{_text(item.type)}</td>"
             f"<td>{_text(versions)}</td>"
             "</tr>"

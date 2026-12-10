@@ -158,6 +158,10 @@ class DefinedByTests(unittest.TestCase):
         }
         self.assertEqual(describe_defined_by(node), "(RV64 and I) or (RV32 and Zilsd)")
 
+    def test_implicit_and_keeps_alternatives_grouped(self) -> None:
+        node = [{"xlen": 32}, {"oneOf": ["Zbc", "Zbkc"]}]
+        self.assertEqual(describe_defined_by(node), "RV32 and (one of Zbc, Zbkc)")
+
     def test_one_of_not_param_and_version(self) -> None:
         self.assertEqual(
             describe_defined_by({"oneOf": [{"name": "D"}, {"name": "Zdinx"}]}),

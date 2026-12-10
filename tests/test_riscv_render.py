@@ -54,6 +54,7 @@ ADD = Instruction(
     pseudoinstructions=(),
     extension="I",
     path="inst/I/add.yaml",
+    defined_by_extensions=("I",),
 )
 
 MSTATUS = Csr(
@@ -94,6 +95,7 @@ MSTATUS = Csr(
     indirect_address=None,
     indirect_slot=None,
     path="csr/mstatus.yaml",
+    defined_by_extensions=("Sm",),
 )
 
 EXTENSION = Extension(
@@ -329,6 +331,32 @@ class ExtensionRenderTests(unittest.TestCase):
 
 
 class ListingFilterTests(unittest.TestCase):
+    def test_listings_show_full_applicability_alongside_filter_tokens(self) -> None:
+        instruction = dataclasses.replace(
+            ADD, defined_by="RV32 and (Zbb or Zbkb) and not Zfinx",
+            defined_by_extensions=("Zbb", "Zbkb"), defined_by_excluded=("Zfinx",),
+        )
+        csr = dataclasses.replace(
+            MSTATUS, defined_by="Sm (>= 1.12) and H",
+            defined_by_extensions=("H", "Sm"),
+        )
+        spec = Spec(instructions=[instruction], csrs=[csr])
+        self.assertIn("<td>RV32 and (Zbb or Zbkb) and not Zfinx</td>", instruction_listing(spec))
+        self.assertIn('data-extensions="Zbb Zbkb"', instruction_listing(spec))
+        self.assertIn("<td>Sm (&gt;= 1.12) and H</td>", csr_listing(spec))
+        self.assertIn('data-extensions="H Sm"', csr_listing(spec))
+
+    def test_summary_uses_first_paragraph_and_caps_only_the_listing(self) -> None:
+        last_complete_word = "a" * 154 + " word"
+        summary = last_complete_word + " trailing text"
+        instruction = dataclasses.replace(
+            ADD, long_name="", description=summary.replace(" word", "\nword") + "\n\nNext paragraph."
+        )
+        _, metadata, _ = render_instruction(instruction)
+        self.assertEqual(metadata, summary)
+        listing = instruction_listing(Spec(instructions=[instruction]))
+        self.assertIn(f"<td>{last_complete_word}…</td>", listing)
+
     def test_listings_expose_filter_metadata(self) -> None:
         spec = Spec(instructions=[ADD], csrs=[MSTATUS], extensions=[EXTENSION])
 
