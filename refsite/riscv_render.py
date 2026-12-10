@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable, Mapping
 
+from .cheriot import EXTENSION_NAME as CHERIOT_EXTENSION_NAME, SCOPE_NOTE as CHERIOT_SCOPE_NOTE
 from .html_transform import escape_attribute, escape_text
 from .riscv_spec import Csr, CsrField, Encoding, Extension, Instruction, Spec, parse_location_ranges
 
@@ -306,11 +307,47 @@ def access_table(access: Iterable[tuple[str, str]]) -> str:
     )
 
 
+def _instruction_reference(name: str, known_instructions: set[str]) -> str:
+    label = f"<code>{_text(name)}</code>"
+    if name in known_instructions:
+        return f'<a href="{_attr(name)}.html">{label}</a>'
+    return label
+
+
+def _alias_html(
+    instruction: Instruction, aliases: Iterable[Instruction], known_instructions: set[str]
+) -> str:
+    alias = instruction.alias
+    if alias is not None:
+        target = _instruction_reference(alias.target, known_instructions)
+        fixed = _text(f"{alias.fixed_operand} = {alias.fixed_value}")
+        return f'<p class="alias-note">Alias of {target} with <code>{fixed}</code>.</p>'
+
+    rows = []
+    for entry in aliases:
+        if entry.alias is None or entry.alias.target != instruction.name:
+            continue
+        syntax = _text(f"{entry.name} {entry.assembly}".strip())
+        fixed = _text(f"{entry.alias.fixed_operand} = {entry.alias.fixed_value}")
+        rows.append(
+            f'<tr><td><a href="{_attr(entry.name)}.html"><code>{syntax}</code></a></td>'
+            f"<td><code>{fixed}</code></td></tr>"
+        )
+    if not rows:
+        return ""
+    return (
+        '<h2>Aliases</h2><table class="pseudo-table"><thead>'
+        '<tr><th scope="col">Assembly format</th><th scope="col">Fixed operand</th></tr>'
+        "</thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
+
+
 def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
     instruction: Instruction,
     *,
     known_extensions: set[str] | None = None,
     known_instructions: set[str] | None = None,
+    aliases: Iterable[Instruction] = (),
 ) -> tuple[str, str, str]:
     """Return ``(title, description, body_html)`` for one instruction."""
 
@@ -330,19 +367,9 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
         )
     parts.append("<h2>Description</h2>")
     parts.append(f'<div data-pagefind-body="1">{_description_html(instruction.description)}</div>')
-    if instruction.name == "ct.cspecialrw":
-        parts.append("<h2>Aliases</h2>")
-        parts.append(
-            '<table class="pseudo-table"><thead><tr><th>Form</th><th>Alias</th></tr></thead><tbody>'
-            '<tr><td>Read</td><td><a href="ct.cspecialr.html"><code>ct.cspecialr cd, scr</code></a></td></tr>'
-            '<tr><td>Write</td><td><a href="ct.cspecialw.html"><code>ct.cspecialw scr, cs1</code></a></td></tr>'
-            "</tbody></table>"
-        )
-    elif instruction.name in {"ct.cspecialr", "ct.cspecialw"}:
-        parts.append(
-            '<p class="alias-note">Alias of '
-            '<a href="ct.cspecialrw.html"><code>ct.cspecialrw</code></a>.</p>'
-        )
+    alias_html = _alias_html(instruction, aliases, known_instructions)
+    if alias_html:
+        parts.append(alias_html)
     if instruction.data_independent_timing:
         parts.append(
             '<p class="timing-note">This instruction has data-independent execution timing.</p>'
@@ -394,9 +421,11 @@ def render_instruction(  # pylint: disable=too-many-branches,too-many-statements
             )
 
     table = access_table(instruction.access)
-    if table:
+    if table or instruction.access_note:
         parts.append("<h2>Access</h2>")
         parts.append(table)
+        if instruction.access_note:
+            parts.append(f"<p>{_text(instruction.access_note)}</p>")
 
     if instruction.hints:
         parts.append("<h2>Hints</h2>")
@@ -615,11 +644,8 @@ def render_extension(
 
     parts.append("<h2>Description</h2>")
     parts.append('<div data-pagefind-body="1">' + _description_html(extension.description) + "</div>")
-    if extension.name == "Xcheriot":
-        parts.append(
-            '<p class="scope-note">This site documents the CHERIoT capability '
-            "extension. It does not cover the full CHERI-RISC-V ISA.</p>"
-        )
+    if extension.name == CHERIOT_EXTENSION_NAME:
+        parts.append(f'<p class="scope-note">{_text(CHERIOT_SCOPE_NOTE)}</p>')
 
     instruction_list = sorted(instructions, key=lambda item: item.name)
     if instruction_list:

@@ -254,6 +254,7 @@ class Renderer:
         register_links: list[dict[str, str]],
         contact_url: str,
         site_description_paragraph: str | None = None,
+        scope_note: str = "",
         home_template: str = "home.html",
         footer_html: str = "",
     ) -> Page:
@@ -264,6 +265,7 @@ class Renderer:
             site_description_paragraph=escape_text(
                 site_description_paragraph if site_description_paragraph is not None else site_description
             ),
+            scope_note=escape_text(scope_note),
             instruction_links=[
                 {"href": escape_attribute(link["href"]), "label": escape_text(link["label"])}
                 for link in instruction_links

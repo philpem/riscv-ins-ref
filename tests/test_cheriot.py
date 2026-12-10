@@ -229,17 +229,35 @@ versions:
             self.assertEqual(stats.instructions, 11)
             self.assertEqual(stats.extensions, 2)
             self.assertTrue((output / "latest_riscv/insn/ct.cgetperm.html").is_file())
-            self.assertTrue((output / "latest_riscv/insn/ct.cspecialr.html").is_file())
-            self.assertTrue((output / "latest_riscv/insn/ct.cspecialw.html").is_file())
             self.assertTrue((output / "latest_riscv/ext/Xcheriot.html").is_file())
-            page = (output / "latest_riscv/insn/ct.cspecialrw.html").read_text(encoding="utf-8")
-            self.assertIn("Aliases: ct.cspecialr", page)
-            self.assertIn("ct.cspecialw", page)
+            instruction_dir = output / "latest_riscv/insn"
+            base_page = (instruction_dir / "ct.cspecialrw.html").read_text(encoding="utf-8")
+            self.assertIn("<h2>Aliases</h2>", base_page)
+            for suffix, syntax, fixed in (
+                ("r", "cd, scr", "cs1 = cnull"),
+                ("w", "scr, cs1", "cd = cnull"),
+            ):
+                name = f"ct.cspecial{suffix}"
+                with self.subTest(alias=name):
+                    self.assertIn(f'href="{name}.html"><code>{name} {syntax}</code>', base_page)
+                    self.assertIn(f"<td><code>{fixed}</code></td>", base_page)
+                    alias_page = (instruction_dir / f"{name}.html").read_text(encoding="utf-8")
+                    self.assertIn('Alias of <a href="ct.cspecialrw.html">', alias_page)
+                    self.assertIn(f"with <code>{fixed}</code>", alias_page)
+                    for page in (base_page, alias_page):
+                        self.assertIn("<th>M</th>", page)
+                        self.assertIn("<td>Conditional</td>", page)
+                        self.assertIn("Permit_Access_System_Registers", page)
+                        self.assertNotIn("<td>Always</td>", page)
             page = (output / "latest_riscv/ext/Xcheriot.html").read_text(encoding="utf-8")
             self.assertIn("Ibex", page)
             self.assertIn("Kudu", page)
+            self.assertNotIn("ratified", page)
             self.assertIn("CHERIoT extensions from the CHERIoT specification", page)
             self.assertIn('<p class="copyconf">Version test</p>', page)
+
+            home = (output / "index.html").read_text(encoding="utf-8")
+            self.assertIn("the CHERIoT capability extension, not the full CHERI-RISC-V ISA", home)
 
             listing = (output / "latest_riscv/index.html").read_text(encoding="utf-8")
             self.assertIn("Test description for CGetPerm.", listing)

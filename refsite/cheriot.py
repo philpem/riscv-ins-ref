@@ -9,6 +9,7 @@ Sail model, so this module parses the ``mapping clause encdec`` statements in
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from .riscv_spec import (
@@ -17,6 +18,7 @@ from .riscv_spec import (
     Extension,
     ExtensionVersion,
     Instruction,
+    InstructionAlias,
     Spec,
 )
 
@@ -27,6 +29,14 @@ class CheriotError(RuntimeError):
 
 EXTENSION_NAME = "Xcheriot"
 VENDOR_PREFIX = "ct."
+SCOPE_NOTE = "This site covers the CHERIoT capability extension, not the full CHERI-RISC-V ISA."
+
+# The architecture specification defines machine mode only. CSpecialRW still
+# checks permission in the program counter capability, independently of mode.
+_SPECIAL_REGISTER_ACCESS = (
+    "The selector must identify a supported special capability register, and the "
+    "program counter capability (PCC) must grant Permit_Access_System_Registers."
+)
 
 _LABEL_RE = re.compile(r"\\insnriscvlabel\{([^}]+)\}")
 _ALIAS_RE = re.compile(
@@ -270,7 +280,7 @@ def _extension() -> Extension:
             "CHERIoT Kudu.  Instruction mnemonics use the ct. vendor prefix "
             "allocated by the RISC-V Toolchain Conventions."
         ),
-        versions=(ExtensionVersion("1.0", "ratified", ""),),
+        versions=(ExtensionVersion("1.0", "", ""),),
         path="cheriot:Xcheriot",
         requirements="",
         required_extensions=(),
@@ -307,7 +317,7 @@ def _extra_instructions() -> list[Instruction]:
                 ),
             ),
         ),
-        access=(("s", "always"), ("u", "always")),
+        access=(),
         operation=None,
         data_independent_timing=False,
         hints=(),
@@ -338,7 +348,7 @@ def _extra_instructions() -> list[Instruction]:
                 ),
             ),
         ),
-        access=(("s", "always"), ("u", "always")),
+        access=(),
         operation=None,
         data_independent_timing=False,
         hints=(),
@@ -347,67 +357,47 @@ def _extra_instructions() -> list[Instruction]:
         path="cheriot:ct.csw",
         defined_by_extensions=(EXTENSION_NAME,),
     )
-    read_special = Instruction(
-        name="ct.cspecialr",
-        long_name="",
-        description=(
-            "Read a special capability register. This is the two-operand read "
-            "form of ct.cspecialrw, with cs1 fixed to cnull."
-        ),
-        defined_by=EXTENSION_NAME,
-        assembly="cd, scr",
-        encodings=(
-            (
-                None,
-                Encoding(
-                    match="0000001-----00000000-----1011011",
-                    variables=(
-                        EncodingVariable("scr", ((24, 20),)),
-                        EncodingVariable("cd", ((11, 7),)),
-                    ),
-                ),
-            ),
-        ),
-        access=(("s", "always"), ("u", "always")),
-        operation=None,
-        data_independent_timing=False,
-        hints=(),
-        pseudoinstructions=(),
-        extension=EXTENSION_NAME,
-        path="cheriot:ct.cspecialr",
-        defined_by_extensions=(EXTENSION_NAME,),
-    )
-    write_special = Instruction(
-        name="ct.cspecialw",
-        long_name="",
-        description=(
-            "Write a special capability register. This is the two-operand write "
-            "form of ct.cspecialrw, with cd fixed to cnull."
-        ),
-        defined_by=EXTENSION_NAME,
-        assembly="scr, cs1",
-        encodings=(
-            (
-                None,
-                Encoding(
-                    match="0000001----------000000001011011",
-                    variables=(
-                        EncodingVariable("scr", ((24, 20),)),
-                        EncodingVariable("cs1", ((19, 15),)),
-                    ),
-                ),
-            ),
-        ),
-        access=(("s", "always"), ("u", "always")),
-        operation=None,
-        data_independent_timing=False,
-        hints=(),
-        pseudoinstructions=(),
-        extension=EXTENSION_NAME,
-        path="cheriot:ct.cspecialw",
-        defined_by_extensions=(EXTENSION_NAME,),
-    )
-    return [load, store, read_special, write_special]
+    return [load, store]
+
+
+def _special_register_aliases(base: Instruction) -> list[Instruction]:
+    """Derive both assembler aliases from the Sail encoding of CSpecialRW.
+
+    Both forms select cnull (register zero) for the omitted operand.
+    """
+
+    ((variant, encoding),) = base.encodings
+    aliases = []
+    operands = base.assembly.split(", ")
+    for mnemonic, operand, description in (
+        ("cspecialr", "cs1", "Read a special capability register."),
+        ("cspecialw", "cd", "Write a special capability register. "
+         "If the source operand is cnull, the register is left unchanged."),
+    ):
+        name = VENDOR_PREFIX + mnemonic
+        field = next((field for field in encoding.variables if field.name == operand), None)
+        if field is None or operand not in operands:
+            raise CheriotError(f"cannot derive {name}: {base.name} has no {operand} operand")
+
+        bits = list(encoding.match)
+        for bit in field.bits:
+            bits[encoding.width - 1 - bit] = "0"
+        alias_encoding = Encoding(
+            match="".join(bits),
+            variables=tuple(var for var in encoding.variables if var.name != operand),
+        )
+        aliases.append(
+            replace(
+                base,
+                name=name,
+                description=description,
+                assembly=", ".join(part for part in operands if part != operand),
+                encodings=((variant, alias_encoding),),
+                path=f"cheriot:{name}",
+                alias=InstructionAlias(base.name, operand, "cnull"),
+            )
+        )
+    return aliases
 
 
 def _alias_mnemonics(repo_root: Path) -> dict[str, str]:
@@ -456,49 +446,43 @@ def load_cheriot(  # pylint: disable=too-many-locals
     aliases = _alias_mnemonics(repo_root)
     docs = _documentation(text)
     instructions: list[Instruction] = []
-    seen: set[str] = set()
     for match in _ENCDEC_RE.finditer(text):
         ctor = match.group("ctor")
         if ctor not in _MNEMONICS:
             continue
         original_mnemonic, assembly = _MNEMONICS[ctor]
         mnemonic = VENDOR_PREFIX + aliases.get(original_mnemonic, original_mnemonic)
-        if mnemonic in seen:
-            raise CheriotError(f"duplicate CHERIoT instruction: {mnemonic}")
-        seen.add(mnemonic)
         description = docs.get(ctor) or _FALLBACK_DESCRIPTIONS.get(original_mnemonic, "")
         if not description:
             raise CheriotError(f"no description for CHERIoT instruction: {mnemonic}")
-        if mnemonic == "ct.cspecialrw":
-            description = (
-                description
-                + "\n\nAliases: ct.cspecialr cd, scr (read; cs1 = cnull) and "
-                "ct.cspecialw scr, cs1 (write; cd = cnull)."
-            )
-        instructions.append(
-            Instruction(
-                name=mnemonic,
-                long_name="",
-                description=description,
-                defined_by=EXTENSION_NAME,
-                assembly=assembly,
-                encodings=((None, _encoding(ctor, match.group("rhs"))),),
-                access=(("s", "always"), ("u", "always")),
-                operation=None,
-                data_independent_timing=False,
-                hints=(),
-                pseudoinstructions=(),
-                extension=EXTENSION_NAME,
-                path=f"cheriot:{mnemonic}",
-                defined_by_extensions=(EXTENSION_NAME,),
-            )
+        special_register = ctor == "CSpecialRW"
+        instruction = Instruction(
+            name=mnemonic,
+            long_name="",
+            description=description,
+            defined_by=EXTENSION_NAME,
+            assembly=assembly,
+            encodings=((None, _encoding(ctor, match.group("rhs"))),),
+            access=(("m", "conditional"),) if special_register else (),
+            operation=None,
+            data_independent_timing=False,
+            hints=(),
+            pseudoinstructions=(),
+            extension=EXTENSION_NAME,
+            path=f"cheriot:{mnemonic}",
+            defined_by_extensions=(EXTENSION_NAME,),
+            access_note=_SPECIAL_REGISTER_ACCESS if special_register else "",
         )
+        instructions.append(instruction)
+        if special_register:
+            instructions.extend(_special_register_aliases(instruction))
 
-    for extra in _extra_instructions():
-        if extra.name in seen:
-            raise CheriotError(f"duplicate CHERIoT instruction: {extra.name}")
-        seen.add(extra.name)
-        instructions.append(extra)
+    instructions.extend(_extra_instructions())
+    seen: set[str] = set()
+    for instruction in instructions:
+        if instruction.name in seen:
+            raise CheriotError(f"duplicate CHERIoT instruction: {instruction.name}")
+        seen.add(instruction.name)
 
     expected = {
         (VENDOR_PREFIX + aliases.get(name, name), operands)

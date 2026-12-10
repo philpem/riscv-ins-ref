@@ -110,6 +110,7 @@ class SiteBuildTests(unittest.TestCase):
             home = (output / "index.html").read_text(encoding="utf-8")
             self.assertIn("RISC-V Reference", home)
             self.assertNotIn("PER ARM'S REQUEST", home)
+            self.assertNotIn("CHERIoT capability extension", home)
 
             instruction = (output / "latest_riscv/insn/add.html").read_text(encoding="utf-8")
             self.assertNotIn("PER ARM'S REQUEST", instruction)

@@ -68,6 +68,15 @@ class Encoding:
 
 
 @dataclass(frozen=True)
+class InstructionAlias:
+    """An alias of another instruction with one operand fixed by the assembly form."""
+
+    target: str
+    fixed_operand: str
+    fixed_value: str
+
+
+@dataclass(frozen=True)
 class Instruction:  # pylint: disable=too-many-instance-attributes
     """One instruction definition from the resolved specification."""
     name: str
@@ -85,6 +94,8 @@ class Instruction:  # pylint: disable=too-many-instance-attributes
     path: str
     defined_by_extensions: tuple[str, ...] = ()
     defined_by_excluded: tuple[str, ...] = ()
+    alias: InstructionAlias | None = None
+    access_note: str = ""
 
 
 @dataclass(frozen=True)

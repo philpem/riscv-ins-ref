@@ -10,7 +10,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from .cheriot import apply_cheriot
+from .cheriot import SCOPE_NOTE as CHERIOT_SCOPE_NOTE, apply_cheriot
 from .model import BuildStats, Page
 from .output import apply_base_url, copy_shared_assets, resolve_build_paths, write_relative
 from .render import Renderer
@@ -23,7 +23,7 @@ from .riscv_render import (
     render_extension,
     render_instruction,
 )
-from .riscv_spec import Spec, load_spec
+from .riscv_spec import Instruction, Spec, load_spec
 
 SITE_TITLE = "RISC-V Reference"
 SITE_DESCRIPTION = (
@@ -142,6 +142,10 @@ class RiscvSiteBuilder:  # pylint: disable=too-few-public-methods,too-many-insta
     def _content_pages(self, spec: Spec, footer_html: str) -> list[Page]:
         known_extensions = {extension.name for extension in spec.extensions}
         known_instructions = {instruction.name for instruction in spec.instructions}
+        aliases: dict[str, list[Instruction]] = {}
+        for instruction in spec.instructions:
+            if instruction.alias is not None:
+                aliases.setdefault(instruction.alias.target, []).append(instruction)
         pages: list[Page] = []
 
         for instruction in spec.instructions:
@@ -149,6 +153,7 @@ class RiscvSiteBuilder:  # pylint: disable=too-few-public-methods,too-many-insta
                 instruction,
                 known_extensions=known_extensions,
                 known_instructions=known_instructions,
+                aliases=aliases.get(instruction.name, ()),
             )
             page = self.renderer.riscv_instruction_page(
                 title=title,
@@ -214,6 +219,7 @@ class RiscvSiteBuilder:  # pylint: disable=too-few-public-methods,too-many-insta
             site_title=SITE_TITLE,
             site_description=SITE_DESCRIPTION,
             site_description_paragraph=SITE_DESCRIPTION_PARAGRAPH,
+            scope_note=CHERIOT_SCOPE_NOTE if self.cheriot_repo is not None else "",
             instruction_links=INSTRUCTION_LINKS,
             register_links=REGISTER_LINKS,
             contact_url="",
