@@ -87,17 +87,25 @@ def clean_description(value: str) -> str:
     return "\n".join(lines)
 
 
-_PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b", re.IGNORECASE)
+_PLACEHOLDER_RE = re.compile(
+    r"(?:^|\s+(?:--|—|–)\s*)(?:TODO|TBD|FIXME)[.!]?\s*$", re.IGNORECASE
+)
+_TRAP_VALUE_PLACEHOLDER_RE = re.compile(
+    r"The values that may be written to (?:htinst|mtinst) on a trap "
+    r"are documented in TODO\."
+)
 
 
 def strip_placeholders(value: str) -> str:
-    """Remove unfinished placeholder text from source descriptions."""
+    """Remove standalone placeholders and the trap CSRs' unfinished cross-reference."""
 
     lines = []
     for line in value.splitlines():
-        if _PLACEHOLDER_RE.search(line):
-            line = _PLACEHOLDER_RE.sub("", line)
-            line = re.sub(r"\s*(?:--|—|–)\s*$", "", line).strip()
+        if _TRAP_VALUE_PLACEHOLDER_RE.fullmatch(line.strip()):
+            continue
+        marker = _PLACEHOLDER_RE.search(line.strip())
+        if marker:
+            line = line.strip()[:marker.start()]
             if not line:
                 continue
         lines.append(line)
@@ -517,8 +525,7 @@ def render_csr(csr: Csr) -> tuple[str, str, str]:  # pylint: disable=too-many-br
             + "</p>"
         )
 
-    if csr.description:
-        parts.append('<div data-pagefind-body="1">' + _description_html(csr.description) + "</div>")
+    parts.append('<div data-pagefind-body="1">' + _description_html(csr.description) + "</div>")
 
     if csr.fields:
         parts.append("<h2>Fields</h2>")
@@ -598,9 +605,8 @@ def render_extension(
             f"{rows}</tbody></table>"
         )
 
-    if extension.description:
-        parts.append("<h2>Description</h2>")
-        parts.append('<div data-pagefind-body="1">' + _description_html(extension.description) + "</div>")
+    parts.append("<h2>Description</h2>")
+    parts.append('<div data-pagefind-body="1">' + _description_html(extension.description) + "</div>")
     if extension.name == "Xcheriot":
         parts.append(
             '<p class="scope-note">This site documents the CHERIoT capability '

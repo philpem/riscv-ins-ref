@@ -185,6 +185,25 @@ class InstructionRenderTests(unittest.TestCase):
 
 
 class CsrRenderTests(unittest.TestCase):
+    def test_trap_csr_placeholder_reference_is_omitted_without_changing_prose(self) -> None:
+        for name in ("htinst", "mtinst"):
+            with self.subTest(csr=name):
+                csr = dataclasses.replace(
+                    MSTATUS,
+                    name=name,
+                    description=(
+                        "The register describes the trap.\n"
+                        f"The values that may be written to {name} on a trap are documented in TODO.\n"
+                        "The register can be read on a trap."
+                    ),
+                )
+                _, _, html = render_csr(csr)
+                self.assertIn(
+                    "<p>The register describes the trap. The register can be read on a trap.</p>",
+                    html,
+                )
+                self.assertNotIn("documented in", html)
+
     def test_metadata_and_split_bitfield(self) -> None:
         _, _, html = render_csr(MSTATUS)
         self.assertIn("0x300", html)
@@ -271,6 +290,12 @@ class ExtensionRenderTests(unittest.TestCase):
         )
         self.assertIn("No description is available in the source data.", html)
         self.assertNotIn("TODO", html)
+
+    def test_placeholder_words_in_complete_prose_are_preserved(self) -> None:
+        self.assertEqual(
+            paragraphs("Use the TODO marker in examples.\n\n  FIXME.\n"),
+            "<p>Use the TODO marker in examples.</p>",
+        )
 
     def test_empty_extension_explains_itself(self) -> None:
         _, _, html = render_extension(EXTENSION)
